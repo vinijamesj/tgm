@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block content %}
+<style>
+  .celula-grid {
+    display: grid !important;
+    gap: 10px !important;
+    justify-content: center !important;
+    max-width: 1200px !important;
+    margin: 0 auto !important;
+    padding: 0 !important;
+  }
+  .estoque-a { grid-template-columns: repeat(4, 100px) !important; }
+  .estoque-b { grid-template-columns: repeat(6, 100px) !important; }
+  .estoque-c { grid-template-columns: repeat(10, 100px) !important; }
+  .celula-box {
+    width: 100px !important;
+    height: 100px !important;
+    border: 2px solid #ccc !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    text-align: center !important;
+    font-size: 16px !important;
+    background-color: #f9f9f9 !important;
+    position: relative !important;
+    cursor: pointer !important;
+    box-sizing: border-box !important;
+  }
+  .status-icon {
+    position: absolute !important;
+    top: 10px !important;
+    right: 10px !important;
+    width: 20px !important;
+    height: 20px !important;
+    border-radius: 50% !important;
+  }
+  .green { background-color: green !important; }
+  .red { background-color: red !important; }
+  .legend { margin-top: 20px; font-size: 14px; display: flex; gap: 20px; }
+  .legend-item { display: flex; align-items: center; gap: 5px; }
+  .legend-icon { width: 15px; height: 15px; border-radius: 50%; display: inline-block; }
+</style>
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <h1>{{ estoque.nome }}</h1>
+  <a href="{{ url_for('index') }}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left"></i> Voltar</a>
+</div>
+
+<h2>Células</h2>
+<div class="celula-grid {% if estoque.nome == 'Estoque A' %}estoque-a{% elif estoque.nome == 'Estoque B' %}estoque-b{% else %}estoque-c{% endif %}">
+  {% set colunas_por_linha = 4 if estoque.nome == 'Estoque A' else 6 if estoque.nome == 'Estoque B' else 10 %}
+  {% set total_celulas = 8 if estoque.nome == 'Estoque A' else 30 if estoque.nome == 'Estoque B' else 40 %}
+  {% for i in range(total_celulas) %}
+    {% set celula = celulas[i] if i < celulas|length else None %}
+    {% if celula %}
+    <a href="{{ url_for('celula', celula_id=celula.id) }}" style="text-decoration: none;">
+      <div class="celula-box">
+        {{ estoque.nome.split()[1] }}-{{ i + 1 }}
+        <span class="status-icon {{ 'green' if celula_itens.get(celula.id, 0) > 0 else 'red' }}"></span>
+      </div>
+    </a>
+    {% else %}
+    <div class="celula-box" style="opacity: 0.5;">
+      {{ estoque.nome.split()[1] }}-{{ i + 1 }}
+      <span class="status-icon red"></span>
+    </div>
+    {% endif %}
+  {% endfor %}
+</div>
+
+<div class="legend">
+  <div class="legend-item">
+    <span class="legend-icon red"></span> Célula Vazia (sem container)
+  </div>
+  <div class="legend-item">
+    <span class="legend-icon green"></span> Célula Ocupada (com container)
+  </div>
+</div>
+{% endblock %}

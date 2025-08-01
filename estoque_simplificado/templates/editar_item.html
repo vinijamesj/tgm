@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block content %}
+<style>
+  .pendente-ativo {
+    border-color: #ffc107;
+    background-color: #fff3cd;
+  }
+</style>
+
+<h1 class="mb-4">Editar {{ item.tipo.capitalize() }}</h1>
+<a href="{{ url_for('celula', celula_id=item.celula_id) }}" class="btn btn-outline-secondary mb-4"><i class="bi bi-arrow-left"></i> Voltar</a>
+
+<div class="card p-4">
+  {% if item.tipo in ['caixa', 'pallet'] %}
+  <form method="POST">
+    <div class="mb-3">
+      <label for="projeto_id" class="form-label">Projeto ID</label>
+      <input type="text" class="form-control" id="projeto_id" name="projeto_id" value="{{ item.projeto_id }}" required />
+    </div>
+    <div class="mb-3">
+      <label for="nome" class="form-label">Obra</label>
+      <input type="text" class="form-control" id="nome" name="nome" value="{{ item.nome }}" required />
+    </div>
+    <div class="mb-3">
+      <label for="volume" class="form-label">Volume</label>
+      <input type="text" class="form-control" id="volume" name="volume" value="{{ item.volume or '' }}" required />
+    </div>
+    <button type="submit" class="btn btn-primary"><i class="bi bi-save"></i> Salvar</button>
+  </form>
+  {% elif item.tipo == 'packlist' %}
+  <form method="POST">
+    <div class="mb-3">
+      <label for="projeto_id" class="form-label">Projeto ID</label>
+      <input type="text" class="form-control" id="projeto_id" name="projeto_id" value="{{ item.projeto_id }}" required />
+    </div>
+    <div class="mb-3">
+      <label for="ordem_id" class="form-label">Ordem ID</label>
+      <input type="text" class="form-control" id="ordem_id" name="ordem_id" value="{{ item.ordem_id }}" required />
+    </div>
+    <div class="mb-3">
+      <label for="material_id" class="form-label">Material ID</label>
+      <input type="text" class="form-control" id="material_id" name="material_id" value="{{ item.material_id or '' }}" required />
+    </div>
+    <div class="mb-3">
+      <label for="sistema" class="form-label">Sistema</label>
+      <input type="text" class="form-control" id="sistema" name="sistema" value="{{ item.sistema or '' }}" required />
+    </div>
+    {% if item.container and item.container.tipo == 'caixa' %}
+    <div class="mb-3">
+      <label for="pendente" class="form-label">Pendência</label>
+      <select class="form-control {% if item.pendente %}pendente-ativo{% endif %}" id="pendente" name="pendente" required>
+        <option value="Sem" {% if not item.pendente %}selected{% endif %}>Sem</option>
+        <option value="Com" {% if item.pendente %}selected{% endif %}>Com</option>
+      </select>
+    </div>
+    {% endif %}
+    <button type="submit" class="btn btn-primary"><i class="bi bi-save"></i> Salvar</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

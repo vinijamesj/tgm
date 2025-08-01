@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block content %}
+<style>
+  .pendencia-alerta {
+    font-size: 1.2rem;
+    color: #000000;
+    background-color: #ffc107;
+    border-radius: 50%;
+    padding: 6px;
+    margin-left: 10px;
+    vertical-align: middle;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+  }
+  .bg-cinza-mais-claro { background-color: #f5f5f5; }
+  .bg-azul-claro { background-color: #e3f2fd; }
+  .list-group-item { border-radius: 8px; margin-bottom: 10px; }
+</style>
+
+<h1 class="mb-4">Estoque Expedição</h1>
+
+<div class="card p-4 mb-4">
+  <form method="GET" class="row g-3">
+    <div class="col-md-4">
+      <label for="projeto_id" class="form-label">Projeto ID</label>
+      <input type="text" class="form-control" id="projeto_id" name="projeto_id" value="{{ projeto_id or '' }}" placeholder="Digite o Projeto ID" />
+    </div>
+    <div class="col-md-4">
+      <label for="ordem_id" class="form-label">Ordem ID</label>
+      <input type="text" class="form-control" id="ordem_id" name="ordem_id" value="{{ ordem_id or '' }}" placeholder="Digite a Ordem ID" />
+    </div>
+    <div class="col-md-4">
+      <label for="volume" class="form-label">Volume</label>
+      <input type="text" class="form-control" id="volume" name="volume" value="{{ volume or '' }}" placeholder="Digite o Volume" />
+    </div>
+    <div class="col-12">
+      <button type="submit" class="btn btn-primary"><i class="bi bi-search"></i> Buscar</button>
+    </div>
+  </form>
+</div>
+
+{% if mensagem %}
+<div class="alert alert-warning" role="alert">
+  {{ mensagem }}
+</div>
+{% endif %}
+
+{% if resultados %}
+<h2>Resultados da Busca</h2>
+<ul class="list-group">
+  {% for item, celula, estoque, packlist_info in resultados %}
+  <li class="list-group-item {% if item.tipo == 'caixa' %}bg-cinza-mais-claro{% elif item.tipo == 'pallet' %}bg-azul-claro{% endif %}">
+    <strong>Tipo:</strong> {{ item.tipo.capitalize() }}<br />
+    <strong>Obra:</strong> {{ item.nome }}<br />
+    <strong>Projeto ID:</strong> {{ item.projeto_id }}<br />
+    {% if packlist_info and packlist_info.ordem_id %}
+    <strong>Ordem ID:</strong> {{ packlist_info.ordem_id }}
+    {% if packlist_info.tem_pendencia %}
+    <span class="bi bi-exclamation-triangle pendencia-alerta" title="Pendência detectada"></span>
+    {% endif %}<br />
+    {% endif %}
+    {% if item.volume %}
+    <strong>Volume:</strong> {{ item.volume }}<br />
+    {% endif %}
+    {% if packlist_info %}
+    {% if packlist_info.material_id %}
+    <strong>Material ID:</strong> {{ packlist_info.material_id }}<br />
+    {% endif %}
+    {% if packlist_info.sistema %}
+    <strong>Sistema:</strong> {{ packlist_info.sistema }}<br />
+    {% endif %}
+    {% if packlist_info.quantidade %}
+    <strong>Quantidade:</strong> {{ packlist_info.quantidade|string|replace('.', ',') }} itens<br />
+    {% endif %}
+    {% endif %}
+    <strong>Localização:</strong> {{ estoque.nome }}-{{ celula.linha * (4 if estoque.nome == 'Estoque A' else 6 if estoque.nome == 'Estoque B' else 10) + celula.coluna + 1 }}<br />
+    <a href="{{ url_for('celula', celula_id=celula.id) }}" class="btn btn-primary btn-sm mt-2"><i class="bi bi-eye"></i> Ver Célula</a>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+
+<h2 class="mt-4">Estoques</h2>
+<div class="row">
+  {% for estoque in estoques %}
+  <div class="col-md-4 mb-3">
+    <div class="card">
+      <div class="card-body">
+        <h5 class="card-title">{{ estoque.nome }}</h5>
+        <a href="{{ url_for('estoque', estoque_id=estoque.id) }}" class="btn btn-primary"><i class="bi bi-box"></i> Ver Estoque</a>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

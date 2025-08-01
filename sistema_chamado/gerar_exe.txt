@@ -1,0 +1,17 @@
+Códigos para gerar executável
+- Baixar python
+1. Baixar no site o python
+2. Instalar e adicionar ao PATH
+3. Ver cmd se deu certo com python --version
+4. No Vscode baixar extensão do python
+
+- Baixar pyinstaller
+
+1. pip install pyinstaller
+2. pyinstaller --version
+
+PARA COLABORADORES:
+pyinstaller --noconsole --icon=telefone.ico --add-data "check_verde.ico;." --add-data "static/postos.png;static" --add-data "database_geral.db;." --add-data "dados_geral.xlsx;." --name ChamadoColaborador colaborador6.py 
+
+PARA ADMINISTRATIVO:
+pyinstaller --noconsole --icon=telefone.ico --add-data "static/beep.mp3;static" --add-data "static/plin.mp3;static" --add-data "database_geral.db;." --add-data "dados_geral.xlsx;." --name ChamadoAdministrativo administrativo6.py   

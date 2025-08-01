@@ -1,0 +1,716 @@
+{% extends "base.html" %}
+{% block content %}
+<style>
+  .bg-lilas { background-color: #e6e6fa; }
+  .bg-verde-neutro { background-color: #e8f5e9; }
+  .bg-cinza-mais-claro { background-color: #f5f5f5; }
+  .bg-azul-claro { background-color: #e3f2fd; }
+  .is-invalid ~ .invalid-feedback {
+    display: block;
+  }
+  .btn i { margin-right: 5px; }
+  .list-group-item { border-radius: 8px; margin-bottom: 10px; }
+  h1, h2 { color: #2c3e50; }
+  .pendencia-alerta {
+    font-size: 1.2rem;
+    color: #000000;
+    background-color: #ffc107;
+    border-radius: 50%;
+    padding: 6px;
+    margin-left: 10px;
+    vertical-align: middle;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+  }
+  /* Regra para uniformizar botões */
+  .item-actions .btn {
+    min-width: 120px;
+    padding: 6px 12px;
+    font-size: 14px;
+    text-align: center;
+  }
+</style>
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <h1>
+    {% if celula.estoque.nome == 'Estoque A' %}
+      {{ celula.estoque.nome }}-{{ celula.linha * 4 + celula.coluna + 1 }}
+    {% elif celula.estoque.nome == 'Estoque B' %}
+      {{ celula.estoque.nome }}-{{ celula.linha * 6 + celula.coluna + 1 }}
+    {% elif celula.estoque.nome == 'Estoque C' %}
+      {{ celula.estoque.nome }}-{{ celula.linha * 10 + celula.coluna + 1 }}
+    {% endif %}
+  </h1>
+  <a href="{{ url_for('estoque', estoque_id=celula.estoque_id) }}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left"></i> Voltar</a>
+</div>
+
+<h2>Itens</h2>
+<ul class="list-group mb-4">
+  {% for item in itens %}
+  {% if not item.container_id %}
+  <li class="list-group-item {% if item.tipo == 'caixa' %}bg-cinza-mais-claro{% elif item.tipo == 'pallet' %}bg-azul-claro{% elif item.tipo == 'packlist' %}bg-verde-neutro{% endif %}">
+    <strong>Tipo:</strong> {{ item.tipo.capitalize() }}<br />
+    <strong>Projeto ID:</strong> {{ item.projeto_id }}<br />
+    <strong>Obra:</strong> {{ item.nome }}<br />
+    {% if item.volume %}
+    <strong>Volume:</strong> {{ item.volume }}<br />
+    {% endif %}
+    <strong>Data:</strong> {{ item.data_adicionado.strftime('%d/%m/%Y %H:%M') }}<br />
+    <div class="mt-2 item-actions">
+      <button onclick="removerItem('{{ item.id }}')" class="btn btn-danger btn-sm"><i class="bi bi-trash"></i> Remover</button>
+      <a href="{{ url_for('editar_item', item_id=item.id) }}" class="btn btn-warning btn-sm"><i class="bi bi-pencil"></i> Editar</a>
+      {% if item.tipo in ['caixa', 'pallet'] %}
+      <button class="btn btn-info btn-sm" onclick="toggleContainer('container_{{ item.id }}')"><i class="bi bi-eye"></i> Ver ordens da {{ item.tipo.capitalize() }}</button>
+      <button class="btn btn-primary btn-sm" onclick="mostrarModalMover('{{ item.id }}', '{{item.tipo}}')"><i class="bi bi-arrows-move"></i> Mover {{ item.tipo.capitalize() }}</button>
+      {% endif %}
+      {% if itens_com_pendencia[item.id] %}
+      <span class="bi bi-exclamation-triangle pendencia-alerta" title="Pendência detectada"></span>
+      {% endif %}
+    </div>
+    {% if item.tipo in ['caixa', 'pallet'] %}
+    <div id="container_{{ item.id }}" style="display: none;" class="mt-3">
+      <h5>Packlists na {{ item.tipo.capitalize() }}:</h5>
+      <ul class="list-group">
+        {% for subitem in item.itens_no_container if not subitem.data_removido and subitem.tipo == 'packlist' %}
+        <li class="list-group-item bg-verde-neutro p-2">
+          Projeto ID: {{ subitem.projeto_id }} |
+          Ordem ID: {{ subitem.ordem_id }} |
+          {% if subitem.material_id %}Material ID: {{ subitem.material_id }} |{% endif %}
+          {% if subitem.sistema %}Sistema: {{ subitem.sistema }} |{% endif %}
+          {% if itens_com_pendencia[subitem.id] %}
+          <span class="bi bi-exclamation-triangle pendencia-alerta" title="Pendência detectada"></span>
+          {% endif %}
+          <div class="mt-2">
+            <button onclick="removerItem('{{ subitem.id }}')" class="btn btn-danger btn-sm"><i class="bi bi-trash"></i> Remover</button>
+            <a href="{{ url_for('editar_item', item_id=subitem.id) }}" class="btn btn-warning btn-sm"><i class="bi bi-pencil"></i> Editar</a>
+            {% if itens_com_pendencia[subitem.id] %}
+            <button onclick="resolverPendencia('{{ subitem.id }}')" class="btn btn-success btn-sm"><i class="bi bi-check-circle"></i> Resolver Pendência</button>
+            {% endif %}
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+      <div class="mt-3">
+        <button class="btn btn-primary btn-sm" onclick="adicionarPacklistContainer('{{ item.id }}', '{{ item.projeto_id }}', '{{ item.tipo }}')"><i class="bi bi-plus-circle"></i> Adicionar Packlist à {{ item.tipo }}</button>
+      </div>
+    </div>
+    {% endif %}
+  </li>
+  {% endif %}
+  {% endfor %}
+</ul>
+
+<h2>Adicionar Caixa/Pallet</h2>
+<div class="mb-3">
+  <button type="button" class="btn btn-primary me-2" id="btnManualCaixa"><i class="bi bi-box"></i> Caixa</button>
+  <button type="button" class="btn btn-primary" id="btnManualPallet"><i class="bi bi-stack"></i> Pallet</button>
+</div>
+
+<!-- Formulário para Caixa -->
+<form method="POST" id="caixaForm" style="display: none;" class="card p-4 mb-3">
+  <input type="hidden" name="tipo" value="caixa">
+  <input type="hidden" name="ordem_id" value="0">
+  <div class="mb-3">
+    <label for="caixa_projeto_id" class="form-label">Projeto ID</label>
+    <input type="text" class="form-control" id="caixa_projeto_id" name="projeto_id" required placeholder="Ex: 120-2301001-51" />
+    <div class="invalid-feedback" id="caixa_projeto_id_feedback"></div>
+  </div>
+  <div class="mb-3">
+    <label for="caixa_nome" class="form-label">Obra</label>
+    <input type="text" class="form-control" id="caixa_nome" name="nome" required placeholder="Digite a Obra da caixa" />
+    <div class="invalid-feedback" id="caixa_nome_feedback"></div>
+  </div>
+  <div class="mb-3">
+    <label for="caixa_volume" class="form-label">Volume</label>
+    <input type="text" class="form-control" id="caixa_volume" name="volume" required placeholder="Digite o Volume da caixa" />
+    <div class="invalid-feedback" id="caixa_volume_feedback"></div>
+  </div>
+  <input type="hidden" name="quantidade" value="1">
+  <button type="submit" class="btn btn-primary"><i class="bi bi-save"></i> Salvar Caixa</button>
+</form>
+
+<!-- Formulário para Pallet -->
+<form method="POST" id="palletForm" style="display: none;" class="card p-4 mb-3">
+  <input type="hidden" name="tipo" value="pallet">
+  <input type="hidden" name="ordem_id" value="0">
+  <div class="mb-3">
+    <label for="pallet_projeto_id" class="form-label">Projeto ID</label>
+    <input type="text" class="form-control" id="pallet_projeto_id" name="projeto_id" required placeholder="Ex: 120-2301001-51" />
+    <div class="invalid-feedback" id="pallet_projeto_id_feedback"></div>
+  </div>
+  <div class="mb-3">
+    <label for="pallet_nome" class="form-label">Obra</label>
+    <input type="text" class="form-control" id="pallet_nome" name="nome" required placeholder="Digite a obra do pallet" />
+    <div class="invalid-feedback" id="pallet_nome_feedback"></div>
+  </div>
+  <div class="mb-3">
+    <label for="pallet_volume" class="form-label">Volume</label>
+    <input type="text" class="form-control" id="pallet_volume" name="volume" required placeholder="Digite o volume do pallet" />
+    <div class="invalid-feedback" id="pallet_volume_feedback"></div>
+  </div>
+  <input type="hidden" name="quantidade" value="1">
+  <button type="submit" class="btn btn-primary"><i class="bi bi-save"></i> Salvar Pallet</button>
+</form>
+
+<!-- Formulário para Packlist -->
+<form method="POST" id="packlistForm" style="display: none;" class="card p-4 mb-3">
+  <input type="hidden" name="tipo" value="packlist">
+  <input type="hidden" name="container_id" id="packlist_container_id">
+  <input type="hidden" name="projeto_id" id="packlist_projeto_id">
+  <input type="hidden" name="container_type" id="packlist_container_type">
+  <div class="mb-3" id="packlist_mode_selection">
+    <label class="form-label">Modo de Adição</label>
+    <div class="btn-group" role="group">
+      <input type="radio" class="btn-check" name="mode" id="mode_single" value="single" checked>
+      <label class="btn btn-outline-primary" for="mode_single">Individual</label>
+      <input type="radio" class="btn-check" name="mode" id="mode_bulk" value="bulk">
+      <label class="btn btn-outline-primary" for="mode_bulk">Excel</label>
+    </div>
+  </div>
+  <!-- Formulário Individual -->
+  <div id="single_mode_fields" style="display: block;">
+    <div class="mb-3">
+      <label for="packlist_ordem_id" class="form-label">Ordem ID</label>
+      <input type="text" class="form-control" id="packlist_ordem_id" name="ordem_id" required placeholder="Digite o ID da Ordem (apenas números)" />
+      <div class="invalid-feedback" id="packlist_ordem_id_feedback"></div>
+    </div>
+    <div class="mb-3">
+      <label for="packlist_material_id" class="form-label">Material ID</label>
+      <input type="text" class="form-control" id="packlist_material_id" name="material_id" required placeholder="Digite o ID do Material (apenas números)" />
+      <div class="invalid-feedback" id="packlist_material_id_feedback"></div>
+    </div>
+    <div class="mb-3">
+      <label for="packlist_sistema" class="form-label">Sistema</label>
+      <input type="text" class="form-control" id="packlist_sistema" name="sistema" required placeholder="Digite o nome do Sistema" />
+      <div class="invalid-feedback" id="packlist_sistema_feedback"></div>
+    </div>
+    <div class="mb-3" id="pendencia_field_single">
+      <label for="packlist_pendente" class="form-label">Pendência</label>
+      <select class="form-control" id="packlist_pendente" name="pendente">
+        <option value="Sem">Sem</option>
+        <option value="Com">Com</option>
+      </select>
+      <div class="invalid-feedback" id="packlist_pendente_feedback"></div>
+    </div>
+  </div>
+  <!-- Formulário Excel -->
+  <div id="bulk_mode_fields" style="display: none;">
+    <div class="mb-3">
+      <label for="packlists_data" class="form-label">Dados das Packlists (Ordem ID, Material ID, Sistema, Pendência)</label>
+      <textarea class="form-control" id="packlists_data" name="packlists_data" rows="6" placeholder="Exemplo (copie do Excel):
+36585039	18083287	SISTEMA VALV BORBOL FRANCIS MEC	Sem
+36585120	18149515	SISTEMA VEDACAO EIXO FRANCIS MEC UG01/02	Com"></textarea>
+      <div class="invalid-feedback" id="packlists_data_feedback"></div>
+      <small class="form-text text-muted">Cole os dados do Excel (Ordem ID, Material ID, Sistema, Pendência). Uma packlist por linha.</small>
+    </div>
+  </div>
+  <button type="submit" class="btn btn-primary" id="submitPacklistBtn"><i class="bi bi-save"></i> Salvar Packlist(s)</button>
+</form>
+
+<!-- Modal para Mover Container -->
+<div class="modal fade" id="moverContainerModal" tabindex="-1" aria-labelledby="moverContainerModalLabel" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="moverContainerModalLabel">Mover Container</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <form id="moverContainerForm">
+          <input type="hidden" id="container_id" name="mover_container_id">
+          <input type="hidden" id="container_type" name="container_type">
+          <div class="mb-3">
+            <label for="nova_celula_id" class="form-label">Selecione a Nova Célula</label>
+            <select class="form-control" id="nova_celula_id" name="nova_celula_id" required>
+              <option value="">Selecione uma célula</option>
+              {% for estoque in estoques %}
+              <optgroup label="{{ estoque.nome }}">
+                {% for celula in estoque.celulas %}
+                <option value="{{ celula.id }}">
+                  {{ estoque.nome }}-{{ celula.linha * (4 if estoque.nome == 'Estoque A' else 6 if estoque.nome == 'Estoque B' else 10) + celula.coluna + 1 }}
+                </option>
+                {% endfor %}
+              </optgroup>
+              {% endfor %}
+            </select>
+            <div class="invalid-feedback" id="nova_celula_id_feedback"></div>
+          </div>
+          <button type="submit" class="btn btn-primary"><i class="bi bi-arrows-move"></i> Mover</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  function toggleContainer(id) {
+    const element = document.getElementById(id);
+    element.style.display = element.style.display === 'none' ? 'block' : 'none';
+  }
+
+  function adicionarPacklistContainer(containerId, projetoId, containerType) {
+    document.getElementById('packlistForm').style.display = 'block';
+    document.getElementById('caixaForm').style.display = 'none';
+    document.getElementById('palletForm').style.display = 'none';
+    document.getElementById('packlist_container_id').value = containerId;
+    document.getElementById('packlist_projeto_id').value = projetoId;
+    document.getElementById('packlist_container_type').value = containerType;
+    document.getElementById('packlist_mode_selection').style.display = containerType === 'caixa' ? 'block' : 'none';
+    document.getElementById('mode_single').checked = true;
+    togglePacklistMode(containerType);
+    clearFeedback('packlistForm');
+    document.getElementById('packlist_ordem_id').value = '';
+    document.getElementById('packlist_material_id').value = '';
+    document.getElementById('packlist_sistema').value = '';
+    document.getElementById('packlist_pendente').value = 'Sem';
+    document.getElementById('packlists_data').value = '';
+  }
+
+  function togglePacklistMode(containerType) {
+    const mode = containerType === 'pallet' ? 'single' : document.querySelector('input[name="mode"]:checked').value;
+    document.getElementById('single_mode_fields').style.display = mode === 'single' ? 'block' : 'none';
+    document.getElementById('bulk_mode_fields').style.display = mode === 'bulk' && containerType === 'caixa' ? 'block' : 'none';
+    clearFeedback('packlistForm');
+  }
+
+  document.getElementById('btnManualCaixa').addEventListener('click', function() {
+    document.getElementById('caixaForm').style.display = 'block';
+    document.getElementById('palletForm').style.display = 'none';
+    document.getElementById('packlistForm').style.display = 'none';
+    clearFeedback('caixaForm');
+  });
+
+  document.getElementById('btnManualPallet').addEventListener('click', function() {
+    document.getElementById('palletForm').style.display = 'block';
+    document.getElementById('caixaForm').style.display = 'none';
+    document.getElementById('packlistForm').style.display = 'none';
+    clearFeedback('palletForm');
+  });
+
+  document.querySelectorAll('input[name="mode"]').forEach(radio => {
+    radio.addEventListener('change', () => togglePacklistMode(document.getElementById('packlist_container_type').value));
+  });
+
+  function clearFeedback(formId) {
+    const form = document.getElementById(formId);
+    form.querySelectorAll('.form-control').forEach(input => {
+      input.classList.remove('is-invalid');
+    });
+    form.querySelectorAll('.invalid-feedback').forEach(feedback => {
+      feedback.textContent = '';
+    });
+  }
+
+  function removerItem(itemId) {
+    const id = parseInt(itemId, 10);
+    if (isNaN(id)) {
+      Swal.fire({
+        icon: 'error',
+        title: 'Erro!',
+        text: 'ID do item inválido.',
+        timer: 1500,
+        showConfirmButton: false
+      });
+      return;
+    }
+
+    Swal.fire({
+      title: 'Tem certeza?',
+      text: 'Esta ação removerá o item permanentemente.',
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonColor: '#e53e3e',
+      cancelButtonColor: '#718096',
+      confirmButtonText: 'Remover',
+      cancelButtonText: 'Cancelar'
+    }).then((result) => {
+      if (result.isConfirmed) {
+        fetch(`/remover_item/${id}`, {
+          method: 'GET'
+        })
+        .then(response => response.json())
+        .then(data => {
+          if (data.status === 'success') {
+            Swal.fire({
+              icon: 'success',
+              title: 'Sucesso!',
+              text: data.message,
+              timer: 1500,
+              showConfirmButton: false
+            }).then(() => {
+              window.location.href = data.redirect;
+            });
+          } else {
+            Swal.fire({
+              icon: 'error',
+              title: 'Erro!',
+              text: data.message || 'Falha ao remover o item.',
+              timer: 1500,
+              showConfirmButton: false
+            });
+          }
+        })
+        .catch(error => {
+          Swal.fire({
+            icon: 'error',
+            title: 'Erro!',
+            text: 'Falha ao remover o item.',
+            timer: 1500,
+            showConfirmButton: false
+          });
+        });
+      }
+    });
+  }
+
+  function mostrarModalMover(containerId, containerType) {
+    document.getElementById('container_id').value = containerId;
+    document.getElementById('container_type').value = containerType;
+    document.getElementById('nova_celula_id').value = '';
+    document.getElementById('nova_celula_id').classList.remove('is-invalid');
+    document.getElementById('nova_celula_id_feedback').textContent = '';
+    document.getElementById('moverContainerModalLabel').textContent = `Mover ${containerType.charAt(0).toUpperCase() + containerType.slice(1)}`;
+    var modal = new bootstrap.Modal(document.getElementById('moverContainerModal'));
+    modal.show();
+  }
+
+  function resolverPendencia(itemId) {
+    Swal.fire({
+      title: 'Resolver Pendência?',
+      text: 'Isso marcará a pendência como resolvida.',
+      icon: 'question',
+      showCancelButton: true,
+      confirmButtonColor: '#28a745',
+      cancelButtonColor: '#718096',
+      confirmButtonText: 'Resolver',
+      cancelButtonText: 'Cancelar'
+    }).then((result) => {
+      if (result.isConfirmed) {
+        fetch(`/resolver_pendencia/${itemId}`, {
+          method: 'POST'
+        })
+        .then(response => response.json())
+        .then(data => {
+          if (data.status === 'success') {
+            Swal.fire({
+              icon: 'success',
+              title: 'Sucesso!',
+              text: data.message,
+              timer: 1500,
+              showConfirmButton: false
+            }).then(() => {
+              window.location.reload();
+            });
+          } else {
+            Swal.fire({
+              icon: 'error',
+              title: 'Erro!',
+              text: data.message || 'Falha ao resolver a pendência.',
+              timer: 1500,
+              showConfirmButton: false
+            });
+          }
+        })
+        .catch(error => {
+          Swal.fire({
+            icon: 'error',
+            title: 'Erro!',
+            text: 'Ocorreu um erro ao resolver a pendência. Tente novamente.',
+            timer: 1500,
+            showConfirmButton: false
+          });
+        });
+      }
+    });
+  }
+
+  // Manipulador para formulário de caixa
+  document.getElementById('caixaForm').addEventListener('submit', function(event) {
+    event.preventDefault();
+    const submitBtn = this.querySelector('button[type="submit"]');
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = '<i class="bi bi-spin bi-spinner"></i> Salvando...';
+    clearFeedback('caixaForm');
+    const formData = new FormData(this);
+
+    fetch(`/celula/{{ celula.id }}`, {
+      method: 'POST',
+      body: formData
+    })
+    .then(response => response.json())
+    .then(data => {
+      submitBtn.disabled = false;
+      submitBtn.innerHTML = '<i class="bi bi-save"></i> Salvar Caixa';
+      if (data.status === 'error') {
+        for (const [field, message] of Object.entries(data.errors || {})) {
+          const input = document.getElementById(`caixa_${field}`);
+          if (input) {
+            input.classList.add('is-invalid');
+            const feedback = document.getElementById(`caixa_${field}_feedback`);
+            if (feedback) feedback.textContent = message;
+          }
+        }
+        Swal.fire({
+          icon: 'error',
+          title: 'Erro!',
+          text: data.message || 'Falha ao adicionar a caixa. Verifique os campos.',
+          timer: 2000,
+          showConfirmButton: false
+        });
+      } else if (data.status === 'success') {
+        Swal.fire({
+          icon: 'success',
+          title: 'Sucesso!',
+          text: data.message,
+          timer: 1500,
+          showConfirmButton: false
+        }).then(() => {
+          window.location.href = data.redirect;
+        });
+      }
+    })
+    .catch(error => {
+      submitBtn.disabled = false;
+      submitBtn.innerHTML = '<i class="bi bi-save"></i> Salvar Caixa';
+      Swal.fire({
+        icon: 'error',
+        title: 'Erro!',
+        text: 'Ocorreu um erro ao adicionar a caixa. Tente novamente.',
+        timer: 2000,
+        showConfirmButton: false
+      });
+    });
+  });
+
+  // Manipulador para formulário de pallet
+  document.getElementById('palletForm').addEventListener('submit', function(event) {
+    event.preventDefault();
+    const submitBtn = this.querySelector('button[type="submit"]');
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = '<i class="bi bi-spin bi-spinner"></i> Salvando...';
+    clearFeedback('palletForm');
+    const formData = new FormData(this);
+
+    fetch(`/celula/{{ celula.id }}`, {
+      method: 'POST',
+      body: formData
+    })
+    .then(response => response.json())
+    .then(data => {
+      submitBtn.disabled = false;
+      submitBtn.innerHTML = '<i class="bi bi-save"></i> Salvar Pallet';
+      if (data.status === 'error') {
+        for (const [field, message] of Object.entries(data.errors || {})) {
+          const input = document.getElementById(`pallet_${field}`);
+          if (input) {
+            input.classList.add('is-invalid');
+            const feedback = document.getElementById(`pallet_${field}_feedback`);
+            if (feedback) feedback.textContent = message;
+          }
+        }
+        Swal.fire({
+          icon: 'error',
+          title: 'Erro!',
+          text: data.message || 'Falha ao adicionar o pallet. Verifique os campos.',
+          timer: 2000,
+          showConfirmButton: false
+        });
+      } else if (data.status === 'success') {
+        Swal.fire({
+          icon: 'success',
+          title: 'Sucesso!',
+          text: data.message,
+          timer: 1500,
+          showConfirmButton: false
+        }).then(() => {
+          window.location.href = data.redirect;
+        });
+      }
+    })
+    .catch(error => {
+      submitBtn.disabled = false;
+      submitBtn.innerHTML = '<i class="bi bi-save"></i> Salvar Pallet';
+      Swal.fire({
+        icon: 'error',
+        title: 'Erro!',
+        text: 'Ocorreu um erro ao adicionar o pallet. Tente novamente.',
+        timer: 2000,
+        showConfirmButton: false
+      });
+    });
+  });
+
+  // Manipulador para formulário de packlist
+  const packlistForm = document.getElementById('packlistForm');
+  const submitPacklistBtn = document.getElementById('submitPacklistBtn');
+  if (packlistForm && submitPacklistBtn) {
+    submitPacklistBtn.addEventListener('click', function(event) {
+      packlistForm.dispatchEvent(new Event('submit', { cancelable: true }));
+    });
+
+    packlistForm.addEventListener('submit', function(event) {
+      event.preventDefault();
+      submitPacklistBtn.disabled = true;
+      submitPacklistBtn.innerHTML = '<i class="bi bi-spin bi-spinner"></i> Salvando...';
+      clearFeedback('packlistForm');
+      const formData = new FormData(this);
+      const mode = formData.get('mode');
+      const packlistsData = formData.get('packlists_data');
+      const containerId = formData.get('container_id');
+      const projetoId = formData.get('projeto_id');
+
+      // Validação no frontend
+      if (!containerId || !projetoId) {
+        submitPacklistBtn.disabled = false;
+        submitPacklistBtn.innerHTML = '<i class="bi bi-save"></i> Salvar Packlist(s)';
+        Swal.fire({
+          icon: 'error',
+          title: 'Erro!',
+          text: 'Container ID ou Projeto ID não preenchidos. Tente novamente.',
+          timer: 2000,
+          showConfirmButton: false
+        });
+        return;
+      }
+      if (mode === 'bulk' && !packlistsData.trim()) {
+        submitPacklistBtn.disabled = false;
+        submitPacklistBtn.innerHTML = '<i class="bi bi-save"></i> Salvar Packlist(s)';
+        document.getElementById('packlists_data').classList.add('is-invalid');
+        document.getElementById('packlists_data_feedback').textContent = 'Preencha os dados das packlists corretamente';
+        Swal.fire({
+          icon: 'error',
+          title: 'Erro!',
+          text: 'Preencha os dados das packlists corretamente.',
+          timer: 2000,
+          showConfirmButton: false
+        });
+        return;
+      }
+
+      fetch(`/celula/{{ celula.id }}`, {
+        method: 'POST',
+        body: formData
+      })
+      .then(response => response.json())
+      .then(data => {
+        submitPacklistBtn.disabled = false;
+        submitPacklistBtn.innerHTML = '<i class="bi bi-save"></i> Salvar Packlist(s)';
+        if (data.status === 'error') {
+          let errorMessage = data.message || 'Falha ao processar o formulário. Verifique os campos.';
+          if (data.errors) {
+            let errorDetails = '';
+            for (const [field, message] of Object.entries(data.errors)) {
+              if (mode === 'bulk' && field.startsWith('packlists_data_line_')) {
+                errorDetails += `<p>${message}</p>`;
+              } else {
+                const inputId = mode === 'bulk' ? 'packlists_data' : `packlist_${field}`;
+                const input = document.getElementById(inputId);
+                if (input) {
+                  input.classList.add('is-invalid');
+                  const feedbackId = `${inputId}_feedback`;
+                  const feedback = document.getElementById(feedbackId);
+                  if (feedback) feedback.textContent = message;
+                }
+              }
+            }
+            if (errorDetails) {
+              errorMessage = `<div>${errorDetails}</div>`;
+            }
+          }
+          Swal.fire({
+            icon: 'error',
+            title: 'Erro!',
+            html: errorMessage,
+            timer: 5000,
+            showConfirmButton: true
+          });
+        } else if (data.status === 'success') {
+          if (data.pendente) {
+            Swal.fire({
+              icon: 'warning',
+              title: 'Atenção!',
+              text: data.message,
+              timer: 2000,
+              showConfirmButton: false
+            }).then(() => {
+              window.location.href = data.redirect;
+            });
+          } else {
+            Swal.fire({
+              icon: 'success',
+              title: 'Sucesso!',
+              text: data.message,
+              timer: 1500,
+              showConfirmButton: false
+            }).then(() => {
+              window.location.href = data.redirect;
+            });
+          }
+        }
+      })
+      .catch(error => {
+        submitPacklistBtn.disabled = false;
+        submitPacklistBtn.innerHTML = '<i class="bi bi-save"></i> Salvar Packlist(s)';
+        Swal.fire({
+          icon: 'error',
+          title: 'Erro!',
+          text: 'Ocorreu um erro ao processar o formulário. Tente novamente.',
+          timer: 2000,
+          showConfirmButton: false
+        });
+      });
+    });
+  }
+
+  document.getElementById('moverContainerForm').addEventListener('submit', function(event) {
+    event.preventDefault();
+    clearFeedback('moverContainerForm');
+    const formData = new FormData(this);
+    const containerId = formData.get('container_id');
+    const novaCelulaId = formData.get('nova_celula_id');
+    if (!novaCelulaId) {
+      document.getElementById('nova_celula_id').classList.add('is-invalid');
+      document.getElementById('nova_celula_id_feedback').textContent = 'Selecione uma célula válida.';
+      return;
+    }
+    fetch(`/mover_container/${containerId}`, {
+      method: 'POST',
+      body: formData
+    })
+    .then(response => response.json())
+    .then(data => {
+      if (data.status === 'success') {
+        Swal.fire({
+          icon: 'success',
+          title: 'Sucesso!',
+          text: data.message,
+          timer: 2000,
+          showConfirmButton: false
+        }).then(() => {
+          window.location.href = data.redirect;
+        });
+      } else {
+        Swal.fire({
+          icon: 'error',
+          title: 'Erro!',
+          text: data.message || 'Falha ao mover o container.',
+          timer: 4000,
+          showConfirmButton: false
+        });
+      }
+    })
+    .catch(error => {
+      Swal.fire({
+        icon: 'error',
+        title: 'Erro!',
+        text: 'Ocorreu um erro ao mover o container. Tente novamente.',
+        timer: 4000,
+        showConfirmButton: false
+      });
+    });
+  });
+</script>
+{% endblock %}
